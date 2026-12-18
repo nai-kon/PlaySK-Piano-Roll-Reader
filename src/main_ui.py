@@ -22,12 +22,12 @@ from organ_stop_indicator import OrganStopIndicator
 from player_mng import PlayerMng
 from roll_scroll import InputScanImg, load_scan
 from tracker_bars import BasePlayer
-from vacuum_gauge import VacuumGauge
+from vacuum_meter import VacuumMeter
 from version import APP_TITLE
 
 
 class CallBack:
-    def __init__(self, player: BasePlayer | None, tracker: TrackerCtrl, bass_vac_meter: VacuumGauge, treble_vac_meter: VacuumGauge) -> None:
+    def __init__(self, player: BasePlayer | None, tracker: TrackerCtrl, bass_vac_meter: VacuumMeter, treble_vac_meter: VacuumMeter) -> None:
         self.player = player
         self.bass_vac_meter = bass_vac_meter
         self.treble_vac_meter = treble_vac_meter
@@ -84,9 +84,9 @@ class MainFrame(wx.Frame):
         self.tracking = TrackerCtrl(self)
         # Manual Expression on/off button
         self.manual_expression = BaseCheckbox(self, wx.ID_ANY, "Manual Expression")
-        # Vacuum Graph
-        self.bass_vacuum_lv = VacuumGauge(self, caption="Bass Vacuum (inches of water)")
-        self.treble_vacuum_lv = VacuumGauge(self, caption="Treble Vacuum (inches of water)")
+        # Vacuum Meter
+        self.bass_vacuum_lv = VacuumMeter(self, caption="Bass Vacuum (inches of water)")
+        self.treble_vacuum_lv = VacuumMeter(self, caption="Treble Vacuum (inches of water)")
         # Organ Stop Indicator for Aeolian 176-note
         self.organ_stop_indicator = OrganStopIndicator(self)
         # Link for Aeolian 165-note Midi assignment document
