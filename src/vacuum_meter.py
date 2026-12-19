@@ -13,7 +13,7 @@ class VacuumMeter(BasePanel):
         BasePanel.__init__(self, parent, wx.ID_ANY, pos=pos)
 
         scale: float = parent.get_dpiscale_factor()
-        size = parent.get_dipscaled_size(wx.Size(200, 130))
+        size = parent.get_dipscaled_size(wx.Size(200, 140))
         self.dial = VacuumDial(self, scale, size)
         self.meter = self.dial
 
@@ -83,7 +83,7 @@ class VacuumDial(BasePanel):
         # Damped spring. An under-damped response gives a brief overshoot
         # when the vacuum changes rapidly, while the target is still reached.
         stiffness = 150.0
-        damping = 18.0
+        damping = 15.0
         displacement = self._target - self._val
         acceleration = stiffness * displacement - damping * self._velocity
         self._velocity += acceleration * dt
@@ -102,7 +102,7 @@ class VacuumDial(BasePanel):
         dc = wx.GCDC(dc)
 
         cx = self.w / 2
-        cy = self.h * 0.9
+        cy = self.h * 0.85
         outer_r = self.w * 0.47
         rim_r = outer_r
         face_r = outer_r * 0.88
@@ -152,6 +152,11 @@ class VacuumDial(BasePanel):
         nx, ny = point(needle_length, needle_angle)
 
         dc.SetPen(wx.Pen("#242424", max(1, int(3 * self.scale)), wx.SOLID))
+
+        tail_angle = needle_angle + 180
+        tail_length = face_r * 0.18
+        tx, ty = point(tail_length, tail_angle)
+        dc.DrawLine(int(cx), int(cy), int(tx), int(ty))
         dc.DrawLine(int(cx), int(cy), int(nx), int(ny))
 
         hub_r = face_r * 0.09
