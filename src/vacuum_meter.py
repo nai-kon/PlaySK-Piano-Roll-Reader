@@ -1,3 +1,4 @@
+import math
 import platform
 import time
 
@@ -43,10 +44,13 @@ class VacuumDial(BasePanel):
         self.w, self.h = size.GetWidth(), size.GetHeight()
         self.max_vacuum = max_vacuum
         self.val = 0.0
+        self._val = 0.0
         self._target = 0.0
         self._velocity = 0.0
         self._last_update = time.perf_counter()
         self._animation_timer = wx.Timer(self)
+        self.grid = wx.Bitmap(self.w, self.h)
+        self.init_grid()
         self.SetDoubleBuffered(True)
         self.Bind(wx.EVT_PAINT, self.on_paint)
         self.Bind(wx.EVT_TIMER, self.on_timer)
@@ -59,14 +63,7 @@ class VacuumDial(BasePanel):
 
     @val.setter
     def val(self, value: float) -> None:
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            value = 0.0
-        self._target = max(0.0, min(self.max_vacuum, value))
-        if not hasattr(self, "_val"):
-            self._val = self._target
-        wx.CallAfter(self.Refresh, False)
+        self._target = value
 
     def on_destroy(self, event) -> None:
         if self._animation_timer.IsRunning():
@@ -95,11 +92,20 @@ class VacuumDial(BasePanel):
 
         wx.CallAfter(self.Refresh, False)
 
-    def on_paint(self, event) -> None:
-        dc = wx.PaintDC(self)
+
+    def point(self, radius: float, angle_deg: float) -> tuple[float, float]:
+        angle = math.radians(angle_deg)
+        cx = self.w / 2
+        cy = self.h * 0.85
+        return cx + radius * math.cos(angle), cy - radius * math.sin(angle)
+
+
+    def init_grid(self) -> None:
+        dc = wx.BufferedDC(wx.ClientDC(self), self.grid)
+        dc = wx.GCDC(dc)  # for anti-aliasing
+
         dc.SetBackground(wx.Brush("#222222"))
         dc.Clear()
-        dc = wx.GCDC(dc)
 
         cx = self.w / 2
         cy = self.h * 0.85
@@ -118,54 +124,56 @@ class VacuumDial(BasePanel):
         major_pen = wx.Pen("#262626", max(1, int(2 * self.scale)), wx.SOLID)
         minor_pen = wx.Pen("#262626", max(1, int(1 * self.scale)), wx.SOLID)
 
-        import math
-
-        def point(radius: float, angle_deg: float) -> tuple[float, float]:
-            angle = math.radians(angle_deg)
-            return cx + radius * math.cos(angle), cy - radius * math.sin(angle)
-
         for value in range(0, 41):
             angle = 180 - 180 * (value / self.max_vacuum)
             major = value % 5 == 0
             dc.SetPen(major_pen if major else minor_pen)
             inner_r = face_r * (0.80 if major else 0.86)
             outer_r_tick = face_r * 0.94
-            x1, y1 = point(inner_r, angle)
-            x2, y2 = point(outer_r_tick, angle)
+            x1, y1 = self.point(inner_r, angle)
+            x2, y2 = self.point(outer_r_tick, angle)
             dc.DrawLine(int(x1), int(y1), int(x2), int(y2))
 
-        font_size = max(4, int(4.5 * self.scale))
+        font_size = int(11 * self.scale)
         dc.SetFont(wx.Font(font_size, wx.FONTFAMILY_SWISS, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL))
         dc.SetTextForeground("#2b2b28")
         for value in range(0, 41, 5):
             angle = 180 - 180 * (value / self.max_vacuum)
             radius = face_r * 0.66
-            x, y = point(radius, angle)
+            x, y = self.point(radius, angle)
             text = str(value)
             extent = dc.GetTextExtent(text)
             dc.DrawText(text, int(x - extent.width / 2), int(y - extent.height / 2))
+
+    def on_paint(self, event) -> None:
+        dc = wx.PaintDC(self)
+        dc.DrawBitmap(self.grid, 0, 0)
+        dc = wx.GCDC(dc)
+
+        cx = self.w / 2
+        cy = self.h * 0.85
+        outer_r = self.w * 0.47
+        face_r = outer_r * 0.88
+
 
         # Permit a small distance outside the 0/40 scale for visual overshoot.
         needle_value = max(-2.0, min(self.max_vacuum + 2.0, self.val))
         needle_angle = 180 - 180 * (needle_value / self.max_vacuum)
         needle_length = face_r * 0.85
-        nx, ny = point(needle_length, needle_angle)
-
+        nx, ny = self.point(needle_length, needle_angle)
         dc.SetPen(wx.Pen("#242424", max(1, int(3 * self.scale)), wx.SOLID))
 
         tail_angle = needle_angle + 180
         tail_length = face_r * 0.18
-        tx, ty = point(tail_length, tail_angle)
-        dc.DrawLine(int(cx), int(cy), int(tx), int(ty))
-        dc.DrawLine(int(cx), int(cy), int(nx), int(ny))
+        tx, ty = self.point(tail_length, tail_angle)
+        dc.DrawLine(int(tx), int(ty), int(nx), int(ny))
 
         hub_r = face_r * 0.09
         dc.SetPen(wx.Pen("#555555", max(1, int(1 * self.scale)), wx.SOLID))
         dc.SetBrush(wx.Brush("#202020"))
         dc.DrawCircle(int(cx), int(cy), int(hub_r))
         dc.SetBrush(wx.Brush("#8a8a86"))
-        dc.DrawCircle(int(cx - hub_r * 0.25), int(cy - hub_r * 0.25),
-                      max(1, int(hub_r * 0.22)))
+        dc.DrawCircle(int(cx - hub_r * 0.25), int(cy - hub_r * 0.25), max(1, int(hub_r * 0.22)))
 
 
 # Compatibility with the existing module/class naming.
