@@ -142,8 +142,8 @@ class VacuumDial(BasePanel):
             radius = face_r * 0.66
             x, y = point(radius, angle)
             text = str(value)
-            tw, th = dc.GetTextExtent(text)
-            dc.DrawText(text, int(x - tw / 2), int(y - th / 2))
+            extent = dc.GetTextExtent(text)
+            dc.DrawText(text, int(x - extent.width / 2), int(y - extent.height / 2))
 
         # Permit a small distance outside the 0/40 scale for visual overshoot.
         needle_value = max(-2.0, min(self.max_vacuum + 2.0, self.val))

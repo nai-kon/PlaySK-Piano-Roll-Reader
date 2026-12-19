@@ -86,8 +86,8 @@ class OscilloGraph(BasePanel):
         # scale
         dc.SetFont(wx.Font(int(12 * self.scale), wx.FONTFAMILY_DEFAULT, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL))
         dc.SetTextForeground(Color.vacuum_gauge_scale())
-        _, txt_h = dc.GetTextExtent("0")
-        dc.DrawTextList(["40", "30", "20", "10"], [(2, int(v * self.plot_scale - txt_h // 2)) for v in (10, 20, 30, 40)])
+        extent = dc.GetTextExtent("0")
+        dc.DrawTextList(["40", "30", "20", "10"], [(2, int(v * self.plot_scale - extent.height // 2)) for v in (10, 20, 30, 40)])
 
     def load_thread(self) -> None:
         while self.thread_enable:
