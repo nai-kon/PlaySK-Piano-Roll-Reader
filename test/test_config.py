@@ -9,6 +9,8 @@ def test_load_config(mocker):
     assert mngr.last_tracker == "Duo-Art"
     assert mngr.update_notified_version == "3.1"
     assert mngr.window_scale == "125%"
+    assert mngr.theme == "White"
+    assert mngr.vacuum_ui == "Chart"
 
     empty_json_path = "test/dummy_config/empty_config.json"
     mocker.patch("src.config.CONFIG_PATH", new=empty_json_path)
@@ -17,6 +19,8 @@ def test_load_config(mocker):
     assert mngr.last_tracker == ""
     assert mngr.update_notified_version == ""
     assert mngr.window_scale == "100%"
+    assert mngr.theme == "Dark"
+    assert mngr.vacuum_ui == "Gauge"
 
     not_exists_path = "notexists.json"
     mocker.patch("src.config.CONFIG_PATH", new=not_exists_path)
@@ -25,6 +29,8 @@ def test_load_config(mocker):
     assert mngr.last_tracker == ""
     assert mngr.update_notified_version == ""
     assert mngr.window_scale == "100%"
+    assert mngr.theme == "Dark"
+    assert mngr.vacuum_ui == "Gauge"
 
 
 def test_save_config(mocker):
@@ -35,6 +41,8 @@ def test_save_config(mocker):
     mngr.last_tracker = "2"
     mngr.update_notified_version = "3"
     mngr.window_scale = "150%"
+    mngr.theme = "White"
+    mngr.vacuum_ui = "Chart"
     mngr.save_config()
 
     mngr = ConfigMng()
@@ -42,10 +50,15 @@ def test_save_config(mocker):
     assert mngr.last_tracker == "2"
     assert mngr.update_notified_version == "3"
     assert mngr.window_scale == "150%"
+    assert mngr.theme == "White"
+    assert mngr.vacuum_ui == "Chart"
 
+    # initialize with random value for next time
     mngr = ConfigMng()
     mngr.last_midi_port = "hogehoge"
     mngr.last_tracker = "fugafuga"
     mngr.update_notified_version = "4"
     mngr.window_scale = "125%"
+    mngr.theme = "Dark"
+    mngr.vacuum_ui = "Gauge"
     mngr.save_config()

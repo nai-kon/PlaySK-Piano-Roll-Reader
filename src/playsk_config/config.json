@@ -1,7 +1,8 @@
 {
-    "last_midi_port": "Microsoft GS Wavetable Synth 0",
-    "last_tracker": "Ampico A Brilliant",
+    "last_midi_port": "loopMIDI Port 1",
+    "last_tracker": "Duo-Art",
     "update_notified_version": "3.9.0",
     "window_scale": "100%",
-    "theme": "Dark"
+    "theme": "Dark",
+    "vacuum_ui": "Gauge"
 }

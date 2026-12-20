@@ -12,6 +12,7 @@ class ConfigMng(BaseModel):
     update_notified_version: str = ""
     window_scale: str = "100%"
     theme: Literal["Light", "Dark"] = "Dark"
+    vacuum_ui: Literal["Gauge", "Chart"] = "Gauge"
 
     def __init__(self):
         try:
