@@ -8,8 +8,7 @@ The "Virtual Tracker Bar" optically picks up roll holes then emulates note, peda
 
 Support tracker bars
 - Aeolian 176-note Duo-Art Pipe Organ ([MIDI output assignment](https://playsk-aeolian176note-midi-assignment.pages.dev/))
-- 65-note
-- Standard 88-note
+- 65-note / 88-note
 - Ampico A / B
 - Duo-Art
 - Welte-Mignon T-100 (Red) / T-98 (Green) / Licensee

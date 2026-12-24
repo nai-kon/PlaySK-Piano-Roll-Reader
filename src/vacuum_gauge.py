@@ -62,7 +62,7 @@ class VacuumDial(BasePanel):
         self._last_update = time.perf_counter()
         self._animation_timer = wx.Timer(self)
         self.grid = wx.Bitmap(self.w, self.h)
-        self.init_grid()
+        self.init_meter()
         self.SetDoubleBuffered(True)
         self.Bind(wx.EVT_PAINT, self.on_paint)
         self.Bind(wx.EVT_TIMER, self.on_timer)
@@ -95,7 +95,7 @@ class VacuumDial(BasePanel):
 
         # Damped spring. An under-damped response gives a brief overshoot
         # when the vacuum changes rapidly, while the target is still reached.
-        stiffness = 190.0
+        stiffness = 200.0
         damping = 17.0
         displacement = self._target - self._val
         acceleration = stiffness * displacement - damping * self._velocity
@@ -118,7 +118,7 @@ class VacuumDial(BasePanel):
         cy = self.h * 0.85
         return cx + radius * math.cos(angle), cy - radius * math.sin(angle)
 
-    def init_grid(self) -> None:
+    def init_meter(self) -> None:
         dc = wx.BufferedDC(wx.ClientDC(self), self.grid)
         dc = wx.GCDC(dc)  # for anti-aliasing
 
