@@ -61,13 +61,16 @@ class VacuumDial(BasePanel):
 
         self._last_update = time.perf_counter()
         self._animation_timer = wx.Timer(self)
-        self.grid = wx.Bitmap(self.w, self.h)
+        self.grid = wx.Bitmap()
+        grid_scale = self.scale if platform.system() == "Windows" else self.scale * self.GetDPIScaleFactor()
+        self.grid.CreateWithDIPSize(size, grid_scale)
         self.init_meter()
         self.SetDoubleBuffered(True)
         self.Bind(wx.EVT_PAINT, self.on_paint)
         self.Bind(wx.EVT_TIMER, self.on_timer)
         self.Bind(wx.EVT_WINDOW_DESTROY, self.on_destroy)
         self._animation_timer.Start(16)
+
 
     @property
     def val(self) -> float:
@@ -146,7 +149,8 @@ class VacuumDial(BasePanel):
             x2, y2 = self.point(outer_r_tick, angle)
             dc.DrawLine(int(x1), int(y1), int(x2), int(y2))
 
-        font_size = int(11 * self.scale)
+        scale = 1 if platform.system() == "Windows" else self.scale
+        font_size = int(10 * scale)
         dc.SetFont(wx.Font(font_size, wx.FONTFAMILY_SWISS, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL))
         dc.SetTextForeground("#2b2b28")
         for value in range(0, 41, 5):
