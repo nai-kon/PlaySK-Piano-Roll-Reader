@@ -17,6 +17,7 @@ class VacuumMeter(BasePanel):
         scale: float = parent.get_dpiscale_factor()
         size = parent.get_dipscaled_size(wx.Size(200, 120))
         self.dial = VacuumDial(self, scale, size)
+        self.dial.SetToolTip("Note: The needle may not be able to keep up with rapid vacuum change such as accent")
         self.gauge = self.dial
 
         border_size = parent.get_dipscaled_size(15)
