@@ -251,7 +251,8 @@ class BasePlayer:
             bass_velo, treble_velo = self.calc_velocity()
             for key in on_notes:
                 velo = bass_velo if key < self.stack_split else treble_velo
-                self.midi.note_on(key + offset, velo)
+                if velo >= 35:
+                    self.midi.note_on(key + offset, velo)
 
         for key in note["to_close"].nonzero()[0]:
             self.midi.note_off(key + offset)

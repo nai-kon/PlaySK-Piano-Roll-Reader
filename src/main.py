@@ -3,6 +3,7 @@ import platform
 import socket
 import sys
 import threading
+from collections.abc import Callable
 
 import wx
 
@@ -15,7 +16,7 @@ class SingleInstWin:
     """
 
     def __init__(self) -> None:
-        self.app_frame: wx.Frame = None
+        self.app_frame: MainFrame | None = None
         self.message_notify = "PlaySK_msg_notify:"
         self.message_path = "PlaySK_msg_path:"
         self.port = 58583
@@ -57,16 +58,17 @@ class SingleInstWin:
 class AppMain(wx.App):
     def __init__(self) -> None:
         super().__init__()
+        self.load_file_callback: Callable[[str], None] | None = None
 
     def MacOpenFile(self, path: str) -> None:
         """
         For Mac, open file with associated program.
         """
-        if self.GetTopWindow() is None:
+        if self.load_file_callback is None:
             # app frame is not created yet, so add to sys.argv and load it on MainFrame.init()
             sys.argv.append(path)
         else:
-            wx.CallAfter(self.GetTopWindow().load_file, path=path)
+            wx.CallAfter(self.load_file_callback, path)
 
 
 def SetAppearance(app: wx.App) -> None:
@@ -104,6 +106,7 @@ if __name__ == "__main__":
 
     from main_ui import MainFrame
     frame = MainFrame()
+    app.load_file_callback = frame.load_file
     if pf == "Windows":
         single_inst.app_frame = frame
     app.MainLoop()
