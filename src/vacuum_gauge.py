@@ -1,119 +1,188 @@
+import math
 import platform
-import threading
 import time
 
-import numpy as np
 import wx
 
 from color import Color
 from controls import BasePanel
-from roll_scroll import FPScounter
 
 
-class VacuumGauge(BasePanel):
-    def __init__(self, parent, pos: tuple[int, int]=(0, 0), caption: str="") -> None:
+class VacuumMeter(BasePanel):
+    """Vacuum gauge/gauge"""
+
+    def __init__(self, parent, pos: tuple[int, int] = (0, 0), caption: str = "") -> None:
         BasePanel.__init__(self, parent, wx.ID_ANY, pos=pos)
-        caption = wx.StaticText(self, wx.ID_ANY, caption)
+        cap_text = wx.StaticText(self, wx.ID_ANY, caption)
         scale: float = parent.get_dpiscale_factor()
-        self.meter = OscilloGraph(self, scale, parent.get_dipscaled_size(wx.Size(200, 150)))
+        size = parent.get_dipscaled_size(wx.Size(200, 120))
+        self.dial = VacuumDial(self, scale, size)
+        self.dial.SetToolTip("Note: The needle may not be able to keep up with rapid vacuum change such as accent")
+        self.gauge = self.dial
 
+        border_size = parent.get_dipscaled_size(15)
         sizer = wx.BoxSizer(wx.VERTICAL)
-        sizer.Add(caption)
-        sizer.Add(self.meter)
+        sizer.Add(cap_text, 0)
+        sizer.Add(self.dial, 0, flag=wx.ALIGN_CENTER | wx.BOTTOM, border=border_size)
         self.SetSizer(sizer)
         self.Fit()
 
     @property
-    def vacuum(self):
-        return self.meter.val
+    def vacuum(self) -> float:
+        return self.dial.val
 
     @vacuum.setter
-    def vacuum(self, val: float):
-        self.meter.val = val
+    def vacuum(self, value: float) -> None:
+        self.dial.val = value
 
-    def destroy(self):
-        self.meter.on_destroy(None)
+    def destroy(self) -> None:
+        self.dial.on_destroy(None)
+        self.Destroy()
 
 
-class OscilloGraph(BasePanel):
-    def __init__(self, parent, scale, size, max_vacuum=50) -> None:
+class VacuumDial(BasePanel):
+    def __init__(self, parent, scale: float, size: wx.Size, max_vacuum: float = 40.0) -> None:
         BasePanel.__init__(self, parent, wx.ID_ANY, size=size)
-        self.w: int = size[0]
-        self.h: int = size[1]
         self.scale = scale
+        self.w, self.h = size.GetWidth(), size.GetHeight()
         self.max_vacuum = max_vacuum
-        self.plot_scale = self.h / self.max_vacuum
-        self.SetDoubleBuffered(True)
-
         self.val = 0.0
-        self.xs = np.arange(self.w, step=self.scale).astype(np.intc)
-        self.ys = np.full(self.xs.size, self.h - 1, dtype=np.intc)
-        self.plots = np.dstack((self.xs, self.ys))
+        self._val = 0.0
+        self._target = 0.0
+        self._velocity = 0.0
+        self._destroyed = False
+        # draw coordinates
+        self.cx = self.w / 2
+        self.cy = self.h * 0.85
+        self.outer_r = self.w * 0.47
+        self.face_r = self.outer_r * 0.9
+        self.hub_r = self.face_r * 0.09
+        self.needle_len = self.face_r * 0.85
+        self.tile_len = self.face_r * 0.18
 
-        self.graph = wx.Bitmap(self.w, self.h)
-        self.graph_color = Color.vacuum_gauge_graph()
-        self.grid = wx.Bitmap(self.w, self.h)
-        self.init_grid()
-        self.count = FPScounter("vacuum")
-
-        self.Bind(wx.EVT_WINDOW_DESTROY, self.on_destroy)
+        self._last_update = time.perf_counter()
+        self._animation_timer = wx.Timer(self)
+        self.grid = wx.Bitmap()
+        grid_scale = self.scale if platform.system() == "Windows" else self.scale * self.GetDPIScaleFactor()
+        self.grid.CreateWithDIPSize(size, grid_scale)
+        self.init_meter()
+        self.SetDoubleBuffered(True)
         self.Bind(wx.EVT_PAINT, self.on_paint)
+        self.Bind(wx.EVT_TIMER, self.on_timer)
+        self.Bind(wx.EVT_WINDOW_DESTROY, self.on_destroy)
+        self._animation_timer.Start(16)
 
-        self.fps = 65
 
-        self.thread_enable = True
-        self.thread_lock = threading.Lock()
-        self.thread_worker = threading.Thread(target=self.load_thread)
-        self.thread_worker.start()
+    @property
+    def val(self) -> float:
+        return self._val
+
+    @val.setter
+    def val(self, value: float) -> None:
+        self._target = value
 
     def on_destroy(self, event) -> None:
-        self.thread_enable = False
-        if self.thread_worker.is_alive():
-            self.thread_worker.join(timeout=3)
+        self._destroyed = True
+        if self._animation_timer.IsRunning():
+            self._animation_timer.Stop()
 
-    def init_grid(self) -> None:
+    def on_timer(self, event) -> None:
+        if self._destroyed:
+            return
+
+        now = time.perf_counter()
+        dt = min(now - self._last_update, 0.05)
+        self._last_update = now
+
+        if dt <= 0:
+            return
+
+        # Damped spring. An under-damped response gives a brief overshoot
+        # when the vacuum changes rapidly, while the target is still reached.
+        stiffness = 200.0
+        damping = 17.0
+        displacement = self._target - self._val
+        acceleration = stiffness * displacement - damping * self._velocity
+        self._velocity += acceleration * dt
+        self._val += self._velocity * dt
+
+        if abs(displacement) < 0.01 and abs(self._velocity) < 0.01:
+            self._val = self._target
+            self._velocity = 0.0
+
+        wx.CallAfter(self.refresh_after_update)
+
+    def refresh_after_update(self) -> None:
+        if not self._destroyed:
+            self.Refresh(False)
+
+    def point(self, radius: float, angle_deg: float) -> tuple[float, float]:
+        angle = math.radians(angle_deg)
+        cx = self.w / 2
+        cy = self.h * 0.85
+        return cx + radius * math.cos(angle), cy - radius * math.sin(angle)
+
+    def init_meter(self) -> None:
         dc = wx.BufferedDC(wx.ClientDC(self), self.grid)
         dc = wx.GCDC(dc)  # for anti-aliasing
 
-        dc.SetBackground(wx.Brush(Color.vacuum_gauge_bg()))
+        dc.SetBackground(wx.Brush(Color.main_bg()))
         dc.Clear()
 
-        # grid line
-        dc.SetPen(wx.Pen(Color.vacuum_gauge_grid(), int(1 * self.scale), wx.SOLID))
-        dc.DrawLineList([(x, 0, x, self.h - 1) for x in range(0, self.w, int(50 * self.scale))])
-        dc.DrawLineList([(0, int(y * self.plot_scale), self.w - 1, int(y * self.plot_scale)) for y in range(0, self.max_vacuum, 10)])
+        dc.SetPen(wx.Pen("#111111", int(2 * self.scale), wx.SOLID))
+        dc.SetBrush(wx.Brush("#111111"))
+        dc.DrawCircle(int(self.cx), int(self.cy), int(self.outer_r))
 
-        # scale
-        dc.SetFont(wx.Font(int(12 * self.scale), wx.FONTFAMILY_DEFAULT, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL))
-        dc.SetTextForeground(Color.vacuum_gauge_scale())
-        _, txt_h = dc.GetTextExtent("0")
-        dc.DrawTextList(["40", "30", "20", "10"], [(2, int(v * self.plot_scale - txt_h // 2)) for v in (10, 20, 30, 40)])
+        dc.SetPen(wx.Pen("#777777", int(1 * self.scale), wx.SOLID))
+        dc.SetBrush(wx.Brush("#f1f0e8"))
+        dc.DrawCircle(int(self.cx), int(self.cy), int(self.face_r))
 
-    def load_thread(self) -> None:
-        while self.thread_enable:
-            t1 = time.perf_counter()
-            self.ys[0:-1] = self.ys[1:]
-            self.ys[-1] = np.array(self.h - self.val * self.plot_scale - 1, dtype=np.intc)
+        major_pen = wx.Pen("#262626", int(2 * self.scale), wx.SOLID)
+        minor_pen = wx.Pen("#262626", int(1 * self.scale), wx.SOLID)
 
-            if self.thread_lock.acquire(timeout=0):
-                self.plots = np.dstack((self.xs, self.ys))
-                self.thread_lock.release()
-                wx.CallAfter(self.Refresh, eraseBackground=False)
+        for value in range(0, 41):
+            angle = 180 - 180 * (value / self.max_vacuum)
+            major = value % 5 == 0
+            dc.SetPen(major_pen if major else minor_pen)
+            inner_r = self.face_r * (0.80 if major else 0.86)
+            outer_r_tick = self.face_r * 0.94
+            x1, y1 = self.point(inner_r, angle)
+            x2, y2 = self.point(outer_r_tick, angle)
+            dc.DrawLine(int(x1), int(y1), int(x2), int(y2))
 
-            elapsed_time = time.perf_counter() - t1
-            sleep_time = (1 / self.fps) - elapsed_time
-            if sleep_time > 0:
-                time.sleep(sleep_time)
-            self.count()
-        print("end OscilloGraph.load_thread")
+        scale = 1 if platform.system() == "Windows" else self.scale
+        font_size = int(10 * scale)
+        dc.SetFont(wx.Font(font_size, wx.FONTFAMILY_SWISS, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL))
+        dc.SetTextForeground("#2b2b28")
+        for value in range(0, 41, 5):
+            angle = 180 - 180 * (value / self.max_vacuum)
+            radius = self.face_r * 0.66
+            x, y = self.point(radius, angle)
+            text = str(value)
+            extent = dc.GetTextExtent(text)
+            dc.DrawText(text, int(x - extent.width / 2), int(y - extent.height / 2))
 
     def on_paint(self, event) -> None:
         dc = wx.PaintDC(self)
         dc.DrawBitmap(self.grid, 0, 0)
-        dc = wx.GCDC(dc)  # for anti-aliasing
-        dc.SetPen(wx.Pen(self.graph_color, int(2 * self.scale), wx.SOLID))
-        with self.thread_lock:
-            dc.DrawLinesFromBuffer(self.plots)
+        dc = wx.GCDC(dc)
+
+        # draw needle
+        # Permit a small distance outside the 0/40 scale for visual overshoot.
+        needle_value = max(-2.0, min(self.max_vacuum + 2.0, self.val))
+        needle_angle = 180 - 180 * (needle_value / self.max_vacuum)
+        nx, ny = self.point(self.needle_len, needle_angle)
+        dc.SetPen(wx.Pen("#242424", int(3 * self.scale), wx.SOLID))
+        tail_angle = needle_angle + 180
+        tx, ty = self.point(self.tile_len, tail_angle)
+        dc.DrawLine(int(tx), int(ty), int(nx), int(ny))
+
+        # draw needle hub
+        dc.SetPen(wx.Pen("#555555", int(1 * self.scale), wx.SOLID))
+        dc.SetBrush(wx.Brush("#202020"))
+        dc.DrawCircle(int(self.cx), int(self.cy), int(self.hub_r))
+        dc.SetBrush(wx.Brush("#8a8a86"))
+        dc.DrawCircle(int(self.cx - self.hub_r * 0.25), int(self.cy - self.hub_r * 0.25),  int(self.hub_r * 0.22))
 
 
 if __name__ == "__main__":
@@ -124,22 +193,23 @@ if __name__ == "__main__":
         windll.shcore.SetProcessDpiAwareness(True)
 
     app = wx.App()
-    frame = wx.Frame(None, wx.ID_ANY, "vacuum meter")
-    panel1 = VacuumGauge(frame, (0, 0), "Treble Vacuum")
-    panel2 = VacuumGauge(frame, (0, 0), "Treble Vacuum")
+    frame = wx.Frame(None, wx.ID_ANY, "vacuum gauge")
+    panel1 = VacuumMeter(frame, (0, 0), "Bass Vacuum")
+    panel2 = VacuumMeter(frame, (0, 0), "Treble Vacuum")
 
     def slider_value_change(event):
-        obj = event.GetEventObject()
-        panel1.vacuum = obj.GetValue()
-        panel2.vacuum = obj.GetValue() + 10
+        panel1.vacuum = event.GetInt()
+        panel2.vacuum = event.GetInt()
 
-    slider = wx.Slider(frame, value=0, minValue=0, maxValue=40, size=frame.get_dipscaled_size(wx.Size(200, 100)), style=wx.SL_LABELS)
+    slider = wx.Slider(frame, value=0, minValue=0, maxValue=40,
+                       size=frame.GetFromDIP(wx.Size(200, 100)),
+                       style=wx.SL_LABELS)
     slider.Bind(wx.EVT_SLIDER, slider_value_change)
 
-    sizer = wx.BoxSizer(wx.VERTICAL)
-    sizer.Add(panel1)
-    sizer.Add(panel2)
-    sizer.Add(slider)
+    sizer = wx.BoxSizer(wx.HORIZONTAL)
+    sizer.Add(panel1, 0, wx.ALL, 5)
+    sizer.Add(panel2, 0, wx.ALL, 5)
+    sizer.Add(slider, 0, wx.ALL | wx.ALIGN_CENTER_VERTICAL, 5)
     frame.SetSizer(sizer)
     frame.Fit()
 

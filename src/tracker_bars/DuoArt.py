@@ -1,5 +1,3 @@
-from collections import deque
-
 from .base_player import BasePlayer
 
 
@@ -22,11 +20,9 @@ class DuoArt(BasePlayer):
 
         self.bass_vacuum = self.accomp_min
         self.treble_vacuum = self.accomp_min
-        self.delay_ratio = 0.25
+        self.delay_ratio = 0.2
         self.theme_vacuum_pre = self.theme_min
         self.accomp_vacuum_pre = self.accomp_min
-        self.accomp_delay_que = deque([self.accomp_min] * 10, maxlen=10)
-        self.theme_delay_que = deque([self.theme_min] * 10, maxlen=10)
 
     def emulate_off(self) -> None:
         super().emulate_off()
@@ -36,8 +32,6 @@ class DuoArt(BasePlayer):
         self.treble_vacuum = self.accomp_min
         self.theme_vacuum_pre = self.theme_min
         self.accomp_vacuum_pre = self.accomp_min
-        self.accomp_delay_que = deque([self.accomp_min] * 10, maxlen=10)
-        self.theme_delay_que = deque([self.theme_min] * 10, maxlen=10)
 
     def emulate_expression(self, curtime: float) -> None:
         # accomp 1->2->4->8
@@ -52,23 +46,25 @@ class DuoArt(BasePlayer):
         if theme_vacuum == self.theme_max:
             theme_vacuum = self.crash_valve
 
+        # note number drops
+        on_notes = self.holes["note"]["to_open"].nonzero()[0]
+        on_notes2 = self.holes["note"]["is_open"].nonzero()[0]
+
         # delay function
         theme_vacuum = self.theme_vacuum_pre + (theme_vacuum - self.theme_vacuum_pre) * self.delay_ratio
+        theme_vacuum -= on_notes.size * 0.2 + on_notes2.size * 0.05
+        theme_vacuum = max(theme_vacuum, self.theme_min - 1)
         self.theme_vacuum_pre = theme_vacuum
         accomp_vacuum = self.accomp_vacuum_pre + (accomp_vacuum - self.accomp_vacuum_pre) * self.delay_ratio
+        accomp_vacuum -= on_notes.size * 0.2 + on_notes2.size * 0.05
+        accomp_vacuum =  max(accomp_vacuum, self.accomp_min - 1)
         self.accomp_vacuum_pre = accomp_vacuum
 
         if theme_vacuum < accomp_vacuum:
             theme_vacuum = accomp_vacuum + 0.5
 
-        # delay
-        cur_accomp = self.accomp_delay_que.popleft()
-        self.accomp_delay_que.append(accomp_vacuum)
-        cur_theme = self.theme_delay_que.popleft()
-        self.theme_delay_que.append(theme_vacuum)
-
-        self.bass_vacuum = cur_theme if self.holes["bass_snakebite"]["is_open"] else cur_accomp
-        self.treble_vacuum = cur_theme if self.holes["treble_snakebite"]["is_open"] else cur_accomp
+        self.bass_vacuum = theme_vacuum if self.holes["bass_snakebite"]["is_open"] else accomp_vacuum
+        self.treble_vacuum = theme_vacuum if self.holes["treble_snakebite"]["is_open"] else accomp_vacuum
 
 
 if __name__ == "__main__":

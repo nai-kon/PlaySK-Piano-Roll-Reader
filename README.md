@@ -1,4 +1,4 @@
-# PlaySK Piano Roll Reader Ver3.8
+# PlaySK Piano Roll Reader Ver3.9
 
 Optically reading a piano roll image, emulates expression and output midi signal in real-time.
 
@@ -6,9 +6,9 @@ Optically reading a piano roll image, emulates expression and output midi signal
 
 The "Virtual Tracker Bar" optically picks up roll holes then emulates note, pedal and expression code. The expression code is decoded to vacuum level (in inches of water) in real-time, then convert to MIDI velocity.
 
-Currently, 9 virtual tracker bars are available.
+Support tracker bars
 - Aeolian 176-note Duo-Art Pipe Organ ([MIDI output assignment](https://playsk-aeolian176note-midi-assignment.pages.dev/))
-- Standard 88-note
+- 65-note / 88-note
 - Ampico A / B
 - Duo-Art
 - Welte-Mignon T-100 (Red) / T-98 (Green) / Licensee
@@ -75,8 +75,8 @@ The app is written in Python and uses wxPython for the UI. For faster processing
 
 ## Requirements
 
-* Python 3.13
-* uv 0.11
+* Python 3.14
+* uv 0.13
 
 Quick Start
 ```

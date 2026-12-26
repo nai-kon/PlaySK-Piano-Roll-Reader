@@ -1,9 +1,9 @@
 [project]
 name = "PlaySK-Piano-Roll-Reader"
-version = "3.8.1"
+version = "3.9.0"
 description = "Optically reading a piano roll image, emulates expression and output midi signal in real-time."
 authors = [{ name = "Katz Sasaki" }]
-requires-python = "==3.13.*"
+requires-python = "~=3.14.10"
 readme = "README.md"
 dependencies = [
     "certifi>=2026.6.17",
@@ -12,7 +12,7 @@ dependencies = [
     "opencv-python-headless>=4.13.0.92",
     "pydantic>=2.13.4",
     "python-rtmidi>=1.5.8",
-    "wxpython>=4.3.1",
+    "wxpython>=4.4.0",
 ]
 
 [project.urls]
@@ -31,6 +31,7 @@ dev = [
 
 [tool.uv]
 package = false
+exclude-newer = "7 days"  # cool down for supply chain attack
 
 [build-system]
 requires = ["hatchling"]

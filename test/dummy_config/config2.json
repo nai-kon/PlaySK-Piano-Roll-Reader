@@ -1,6 +1,8 @@
 {
     "last_midi_port": "hogehoge",
     "last_tracker": "fugafuga",
-    "update_notified_version": "4",
-    "window_scale": "125%"
+    "update_notified_version": "4.0.0",
+    "window_scale": "125%",
+    "theme": "Dark",
+    "vacuum_ui": "Gauge"
 }
