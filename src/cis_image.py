@@ -61,6 +61,13 @@ class CisImage:
         """
         self.decoded_img[self.decoded_img == 0] = 255
 
+    def expand_hole_size(self) -> None:
+        """
+        Expand white regions in the decoded image using morphological dilation.
+        """
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+        self.decoded_img = cv2.dilate(self.decoded_img, kernel)
+
     def _get_decode_params_py(self) -> tuple[int, int, list[list[int]]]:
         """
         Experimentally decode file and get output image size and re-clock position map.
