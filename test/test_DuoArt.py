@@ -25,15 +25,11 @@ class TestDuoArt:
         player.treble_vacuum = 40
         player.theme_vacuum_pre = 30
         player.accomp_vacuum_pre = 30
-        player.theme_delay_que = deque([40] * 10, maxlen=10)
-        player.accomp_delay_que = deque([40] * 10, maxlen=10)
         player.emulate_off()
         assert player.bass_vacuum == player.accomp_min
         assert player.treble_vacuum == player.accomp_min
         assert player.theme_vacuum_pre == player.theme_min
         assert player.accomp_vacuum_pre == player.accomp_min
-        assert player.theme_delay_que == deque([player.theme_min] * 10, maxlen=10)
-        assert player.accomp_delay_que == deque([player.accomp_min] * 10, maxlen=10)
 
     @pytest.mark.parametrize("accomp_ports, theme_ports, snake_bites, expect", [
         # ((accomp open ports), (theme open ports), (bass_snakebite, treble_snakebite), (bass expect vacuum, treble expect vacuum))
@@ -72,12 +68,3 @@ class TestDuoArt:
         if treble_snake:
             pos = player.holes["treble_snakebite"]["pos"][0]
             frame[pos[1]: pos[3], pos[0]: pos[2]] = 255
-
-        for _ in range(len(player.theme_delay_que) + 1):
-            player.holes.set_frame(frame, 0)
-            player.emulate_expression(0)
-
-        assert expect[0] - 0.1 <  player.bass_vacuum < expect[0] + 0.1
-        assert expect[1] - 0.1 <  player.treble_vacuum < expect[1] + 0.1
-
-

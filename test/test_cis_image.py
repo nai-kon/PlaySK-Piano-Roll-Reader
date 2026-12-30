@@ -5,7 +5,9 @@ import numpy as np
 import pytest
 
 sys.path.append("src/")
+
 from cis_decoder.cis_decoder import _get_decode_params
+
 from cis_image import CisImage, ScannerType
 
 
@@ -97,3 +99,15 @@ class TestCisImage:
         obj.decoded_img = np.zeros((100, 100), dtype=np.uint8)
         obj.convert_bw()
         assert (obj.decoded_img == 255).all()
+
+    def test_expand_hole_size(self):
+        obj = CisImage()
+        obj.decoded_img = np.zeros((5, 5), dtype=np.uint8)
+        obj.decoded_img[2, 2] = 255
+
+        obj.expand_hole_size()
+
+        assert obj.decoded_img[2, 2] == 255
+        assert obj.decoded_img[1, 2] == 255
+        assert obj.decoded_img[2, 1] == 255
+        assert obj.decoded_img[0, 0] == 0

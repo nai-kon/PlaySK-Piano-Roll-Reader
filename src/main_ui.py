@@ -22,12 +22,13 @@ from organ_stop_indicator import OrganStopIndicator
 from player_mng import PlayerMng
 from roll_scroll import InputScanImg, load_scan
 from tracker_bars import BasePlayer
-from vacuum_gauge import VacuumGauge
+from vacuum_chart import VacuumChart
+from vacuum_gauge import VacuumMeter
 from version import APP_TITLE
 
 
 class CallBack:
-    def __init__(self, player: BasePlayer | None, tracker: TrackerCtrl, bass_vac_meter: VacuumGauge, treble_vac_meter: VacuumGauge) -> None:
+    def __init__(self, player: BasePlayer | None, tracker: TrackerCtrl, bass_vac_meter: VacuumMeter | VacuumChart | None, treble_vac_meter: VacuumMeter | VacuumChart | None) -> None:
         self.player = player
         self.bass_vac_meter = bass_vac_meter
         self.treble_vac_meter = treble_vac_meter
@@ -38,8 +39,10 @@ class CallBack:
             self.player.auto_tracking = self.tracker.is_auto_tracking()
             self.player.tracker_offset = self.tracker.offset
             self.player.emulate(frame, curtime)
-            self.bass_vac_meter.vacuum = self.player.bass_vacuum
-            self.treble_vac_meter.vacuum = self.player.treble_vacuum
+            if self.bass_vac_meter is not None:
+                self.bass_vac_meter.vacuum = self.player.bass_vacuum
+            if self.treble_vac_meter is not None:
+                self.treble_vac_meter.vacuum = self.player.treble_vacuum
             self.tracker.changed(self.player.tracker_offset)
 
     def key_event(self, key: int, pressed: bool) -> None:
@@ -84,9 +87,16 @@ class MainFrame(wx.Frame):
         self.tracking = TrackerCtrl(self)
         # Manual Expression on/off button
         self.manual_expression = BaseCheckbox(self, wx.ID_ANY, "Manual Expression")
-        # Vacuum Graph
-        self.bass_vacuum_lv = VacuumGauge(self, caption="Bass Vacuum (inches of water)")
-        self.treble_vacuum_lv = VacuumGauge(self, caption="Treble Vacuum (inches of water)")
+        # Vacuum display
+        vacuum_ui_choices = ["Vacuum Gauge", "Vacuum Chart"]
+        self.vacuum_display = wx.Choice(self, choices=vacuum_ui_choices)
+        vacuum_ui_selection = self.conf.vacuum_ui
+        self.vacuum_display.SetSelection(vacuum_ui_choices.index(f"Vacuum {vacuum_ui_selection}") if vacuum_ui_selection in ("Gauge", "Chart") else 0)
+        self.vacuum_display.Bind(wx.EVT_CHOICE, self.change_vacuum_display)
+        self.bass_vacuum_lv: VacuumMeter | None = None
+        self.treble_vacuum_lv: VacuumMeter | None = None
+        self.bass_vacuum_chart: VacuumChart | None = None
+        self.treble_vacuum_chart: VacuumChart | None = None
         # Organ Stop Indicator for Aeolian 176-note
         self.organ_stop_indicator = OrganStopIndicator(self)
         # Link for Aeolian 165-note Midi assignment document
@@ -96,7 +106,11 @@ class MainFrame(wx.Frame):
         self.adjust_btn = BaseButton(self, size=self.get_dipscaled_size(wx.Size((180, 35))), label="Adjust CIS Image")
         self.adjust_btn.Bind(wx.EVT_BUTTON, self.adjust_image)
 
-        self.callback = CallBack(None, self.tracking, self.bass_vacuum_lv, self.treble_vacuum_lv)
+        if self.conf.vacuum_ui == "Chart":
+            bass_vacuum, treble_vacuum = self.create_vacuum_chart()
+        else:
+            bass_vacuum, treble_vacuum = self.create_vacuum_meter()
+        self.callback = CallBack(None, self.tracking, bass_vacuum, treble_vacuum)
         self.midiobj = MidiWrap()
         self.player_mng = PlayerMng()
 
@@ -111,8 +125,10 @@ class MainFrame(wx.Frame):
         self.sizer2.Add(self.speed, flag=wx.EXPAND | wx.ALL, border=border_size)
         self.sizer2.Add(self.tracking, flag=wx.EXPAND | wx.ALL, border=border_size)
         self.sizer2.Add(self.manual_expression, flag=wx.EXPAND | wx.ALL, border=border_size)
-        self.sizer2.Add(self.bass_vacuum_lv, flag=wx.EXPAND | wx.ALL, border=border_size)
-        self.sizer2.Add(self.treble_vacuum_lv, flag=wx.EXPAND | wx.ALL, border=border_size)
+        self.sizer2.Add(self.vacuum_display, flag=wx.EXPAND | wx.ALL, border=border_size)
+        if bass_vacuum is not None:
+            self.sizer2.Add(bass_vacuum, flag=wx.EXPAND | wx.ALL, border=border_size)
+            self.sizer2.Add(treble_vacuum, flag=wx.EXPAND | wx.ALL, border=border_size)
         self.sizer2.Add(self.organ_stop_indicator, flag=wx.EXPAND | wx.ALL, border=border_size)
         self.sizer2.Add(self.organ_midi_map, flag=wx.EXPAND | wx.ALL, border=border_size)
         self.sizer2.Add(self.adjust_btn, flag=wx.EXPAND | wx.ALL, border=border_size)
@@ -133,7 +149,6 @@ class MainFrame(wx.Frame):
         self.Bind(wx.EVT_CLOSE, self.on_close)
         self.Bind(wx.EVT_KEY_DOWN, self.on_keydown)
         self.Bind(wx.EVT_KEY_UP, self.on_keyup)
-        self.Bind(wx.EVT_ACTIVATE, self.on_activate)
         self.manual_expression.Bind(wx.EVT_CHECKBOX, self.on_check_manual_expression)
         self.Show()
 
@@ -230,8 +245,7 @@ class MainFrame(wx.Frame):
         self.conf.save_config()
         self.spool.on_destroy()
         self.midiobj.close_port()
-        self.bass_vacuum_lv.destroy()
-        self.treble_vacuum_lv.destroy()
+        self.destroy_vacuum_displays()
         self.Destroy()
 
     def on_keydown(self, event):
@@ -250,20 +264,70 @@ class MainFrame(wx.Frame):
         self.spool.set_pressed_key(keycode, False)
         self.callback.key_event(keycode, False)
 
-    def on_activate(self, event: wx.ActivateEvent):
-        """On Mac wxPython4.3, the widget bg-color on status-bar is incorrect, so manually adjust"""
-        if platform.system() == "Darwin":
-            active = bool(event.GetActive())
-            color = Color.mac_status_bar_focused() if active else Color.mac_status_bar_unfocused()
-            for item in (self.port_sel, self.player_sel, self.theme_sel, self.scale_sel):
-                item.SetBackgroundColour(color)
-
-        event.Skip()
-
     def on_check_manual_expression(self, event):
         checked = event.GetEventObject().IsChecked()
         self.spool.set_manual_expression(checked)
         self.callback.player.manual_expression = checked
+
+    def create_vacuum_meter(self) -> tuple[VacuumMeter, VacuumMeter]:
+        self.bass_vacuum_lv = VacuumMeter(self, caption="Bass Vacuum (inches of water)")
+        self.treble_vacuum_lv = VacuumMeter(self, caption="Treble Vacuum (inches of water)")
+        return self.bass_vacuum_lv, self.treble_vacuum_lv
+
+    def create_vacuum_chart(self) -> tuple[VacuumChart, VacuumChart]:
+        self.bass_vacuum_chart = VacuumChart(self, caption="Bass Vacuum (inches of water)")
+        self.treble_vacuum_chart = VacuumChart(self, caption="Treble Vacuum (inches of water)")
+        return self.bass_vacuum_chart, self.treble_vacuum_chart
+
+    def detach_vacuum_display(self, display) -> None:
+        if display is not None:
+            self.sizer2.Detach(display)
+            display.destroy()
+
+    def destroy_vacuum_displays(self) -> None:
+        self.detach_vacuum_display(self.bass_vacuum_lv)
+        self.detach_vacuum_display(self.treble_vacuum_lv)
+        self.detach_vacuum_display(self.bass_vacuum_chart)
+        self.detach_vacuum_display(self.treble_vacuum_chart)
+        self.bass_vacuum_lv = None
+        self.treble_vacuum_lv = None
+        self.bass_vacuum_chart = None
+        self.treble_vacuum_chart = None
+
+    def change_vacuum_display(self, event=None):
+        idx = self.vacuum_display.GetSelection()
+        selection = self.vacuum_display.GetString(idx) if idx != wx.NOT_FOUND else "Vacuum Gauge"
+        use_meter = selection == "Vacuum Gauge"
+
+        if use_meter:
+            if self.bass_vacuum_lv is not None:
+                self.conf.vacuum_ui = "Gauge"
+                self.callback.bass_vac_meter = self.bass_vacuum_lv
+                self.callback.treble_vac_meter = self.treble_vacuum_lv
+                return
+        elif self.bass_vacuum_chart is not None:
+            self.conf.vacuum_ui = "Chart"
+            self.callback.bass_vac_meter = self.bass_vacuum_chart
+            self.callback.treble_vac_meter = self.treble_vacuum_chart
+            return
+
+        self.destroy_vacuum_displays()
+
+        if use_meter:
+            bass_vacuum, treble_vacuum = self.create_vacuum_meter()
+            self.conf.vacuum_ui = "Gauge"
+        else:
+            bass_vacuum, treble_vacuum = self.create_vacuum_chart()
+            self.conf.vacuum_ui = "Chart"
+
+        self.callback.bass_vac_meter = bass_vacuum
+        self.callback.treble_vac_meter = treble_vacuum
+        border_size = self.get_dipscaled_size(5)
+        self.sizer2.Insert(5, bass_vacuum, flag=wx.EXPAND | wx.ALL, border=border_size)
+        self.sizer2.Insert(6, treble_vacuum, flag=wx.EXPAND | wx.ALL, border=border_size)
+        self.sizer2.Layout()
+        self.Layout()
+        self.Fit()
 
     def change_midi_port(self, event=None):
         idx = self.port_sel.GetSelection()
@@ -291,14 +355,16 @@ class MainFrame(wx.Frame):
             self.callback.player.manual_expression = False
             self.callback.player.init_stop_indicator(self.organ_stop_indicator)
             self.manual_expression.Hide()
-            self.bass_vacuum_lv.Hide()
-            self.treble_vacuum_lv.Hide()
+            self.vacuum_display.Hide()
+            self.destroy_vacuum_displays()
+            self.callback.bass_vac_meter = None
+            self.callback.treble_vac_meter = None
             self.organ_stop_indicator.Show()
             self.organ_midi_map.Show()
         else:
             self.manual_expression.Show()
-            self.bass_vacuum_lv.Show()
-            self.treble_vacuum_lv.Show()
+            self.vacuum_display.Show()
+            self.change_vacuum_display()
             self.organ_stop_indicator.Hide()
             self.organ_midi_map.Hide()
         self.Fit()
